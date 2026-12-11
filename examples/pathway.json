@@ -1,0 +1,37 @@
+{
+  "case_id": "SYNTHETIC-INTERFACE-NOT-OFFICIAL",
+  "title": "Synthetic stimulus-response mechanism",
+  "caption": "Invented system. Color = supplied entity-level log2 fold change, not activity; uncolored nodes are not mapped. Gene labels are italic; proteins are upright. Directness is unspecified.",
+  "canvas": [1200, 1040],
+  "width_mm": 180,
+  "height_mm": 156,
+  "dpi": 300,
+  "font_size": 22,
+  "sources": [
+    {"id": "toy", "path": "mechanism.txt", "version": "synthetic-v1"},
+    {"id": "values", "path": "values.csv", "version": "synthetic-v1"}
+  ],
+  "compartments": [
+    {"id": "extra", "label": "Extracellular", "kind": "region", "box": [30, 80, 1140, 150], "evidence": [{"source": "toy", "locator": "numbered statements 1, 7"}]},
+    {"id": "membrane", "label": "Plasma membrane", "kind": "membrane", "orientation": "horizontal", "box": [30, 260, 1140, 36], "evidence": [{"source": "toy", "locator": "numbered statements 1, 7"}]},
+    {"id": "cyto", "label": "Cytosol", "kind": "region", "box": [30, 350, 730, 380], "evidence": [{"source": "toy", "locator": "numbered statements 2-5, 7"}]},
+    {"id": "nucleus", "label": "Nucleus", "kind": "region", "box": [790, 350, 380, 380], "evidence": [{"source": "toy", "locator": "numbered statements 5-7"}]}
+  ],
+  "nodes": [
+    {"id": "ligand", "label": "Ligand L", "kind": "protein", "species": "synthetic", "entity": "L", "compartment": "extra", "box": [510, 115, 180, 70], "evidence": [{"source": "toy", "locator": "numbered statement 1"}]},
+    {"id": "receptor", "label": "Receptor R", "kind": "protein", "species": "synthetic", "entity": "R", "compartment": "membrane", "box": [510, 235, 180, 88], "evidence": [{"source": "toy", "locator": "numbered statements 1-2"}]},
+    {"id": "kinase", "label": "Kinase K", "kind": "protein", "species": "synthetic", "entity": "K", "compartment": "cyto", "box": [110, 420, 180, 82], "data_key": "K", "evidence": [{"source": "toy", "locator": "numbered statements 2-4"}, {"source": "values", "locator": "record 1, log2fc"}]},
+    {"id": "effector-cyto", "label": "Effector E", "kind": "protein", "species": "synthetic", "entity": "E", "state": "P", "compartment": "cyto", "box": [480, 420, 180, 98], "data_key": "E", "evidence": [{"source": "toy", "locator": "numbered statements 3-5"}, {"source": "values", "locator": "record 2, log2fc"}]},
+    {"id": "effector-nuclear", "label": "Effector E", "kind": "protein", "species": "synthetic", "entity": "E", "state": "P", "compartment": "nucleus", "box": [850, 420, 210, 98], "data_key": "E", "evidence": [{"source": "toy", "locator": "numbered statements 5-6"}, {"source": "values", "locator": "record 2, log2fc; entity-level value reused for same identity"}]},
+    {"id": "target", "label": "Gene T", "kind": "gene", "species": "synthetic", "entity": "T", "compartment": "nucleus", "box": [850, 610, 210, 82], "evidence": [{"source": "toy", "locator": "numbered statement 6"}]}
+  ],
+  "edges": [
+    {"id": "ligand-binding", "from": "ligand", "to": "receptor", "type": "binding", "label_at": [710, 215], "evidence": [{"source": "toy", "locator": "numbered statement 1"}]},
+    {"id": "receptor-regulation", "from": "receptor", "to": "kinase", "type": "activation", "via": [[200, 323]], "label_at": [360, 310], "evidence": [{"source": "toy", "locator": "numbered statement 2"}]},
+    {"id": "phosphorylation", "from": "kinase", "to": "effector-cyto", "type": "phosphorylation", "via": [[385, 465]], "label_at": [385, 446], "evidence": [{"source": "toy", "locator": "numbered statement 3"}]},
+    {"id": "feedback", "from": "effector-cyto", "to": "kinase", "type": "inhibition", "via": [[700, 590], [80, 590]], "label_at": [385, 579], "evidence": [{"source": "toy", "locator": "numbered statement 4"}]},
+    {"id": "nuclear-transport", "from": "effector-cyto", "to": "effector-nuclear", "type": "transport", "label_at": [755, 446], "evidence": [{"source": "toy", "locator": "numbered statement 5"}]},
+    {"id": "transcription", "from": "effector-nuclear", "to": "target", "type": "transcription", "label_at": [1030, 571], "evidence": [{"source": "toy", "locator": "numbered statement 6"}]}
+  ],
+  "data_encoding": {"source": "values", "key": "entity", "field": "log2fc", "domain": [-2, 2], "colors": ["#2166ac", "#f7f7f7", "#b2182b"], "label": "Supplied log2 fold change", "unit": ""}
+}

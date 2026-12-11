@@ -1,0 +1,10 @@
+SYNTHETIC INTERFACE EXAMPLE ONLY. R, K, E and T are invented entities, not claims about real biology.
+1. In the toy system, extracellular Ligand L binds membrane Receptor R. Binding itself is not shown as activating.
+2. After the stated toy stimulus, Receptor R positively regulates cytosolic Kinase K; directness is unspecified.
+3. Kinase K phosphorylates cytosolic Effector E. The phosphorylated state is denoted P; a site is not supplied.
+4. Effector E inhibits Kinase K in a feedback relationship; directness is unspecified.
+5. Effector E translocates from the cytosol to the nucleus. The two glyphs represent the same entity and P state.
+6. Nuclear Effector E promotes transcription of Gene T in the toy system.
+7. There are extracellular, plasma-membrane, cytosolic and nuclear compartments. All species identifiers are synthetic.
+8. values.csv supplies illustrative log2 fold-change values for K and E; color represents only this supplied value. No inference about activity follows from color.
+9. Illustrative edit request: change the displayed label Receptor R to R receptor without altering any other element or its meaning.
