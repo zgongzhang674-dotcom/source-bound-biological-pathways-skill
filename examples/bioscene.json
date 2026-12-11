@@ -1,0 +1,329 @@
+{
+  "title": "Synthetic mechanism: composition and transport",
+  "canvas": [
+    1000,
+    620
+  ],
+  "width_mm": 150,
+  "height_mm": 93,
+  "min_font_pt": 7,
+  "sources": [
+    {
+      "id": "toy",
+      "path": "cartoon-source.txt",
+      "version": "synthetic-v1"
+    }
+  ],
+  "entity_colors": {
+    "R": "#abd2dd",
+    "B": "#eeb7a7",
+    "T": "#bddfd4"
+  },
+  "regions": [
+    {
+      "id": "cyto",
+      "label": "Cytoplasm",
+      "kind": "compartment",
+      "box": [
+        20,
+        80,
+        560,
+        420
+      ],
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 1"
+        }
+      ]
+    },
+    {
+      "id": "nucleus",
+      "label": "Nucleus",
+      "kind": "compartment",
+      "box": [
+        620,
+        80,
+        360,
+        420
+      ],
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 4"
+        }
+      ]
+    }
+  ],
+  "glyphs": [
+    {
+      "id": "complex",
+      "label": "R-B complex",
+      "kind": "complex",
+      "symbol": "complex",
+      "box": [
+        60,
+        150,
+        190,
+        150
+      ],
+      "members": [
+        "r",
+        "b"
+      ],
+      "region": "cyto",
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 1"
+        }
+      ]
+    },
+    {
+      "id": "r",
+      "label": "R",
+      "kind": "protein",
+      "symbol": "adaptor",
+      "entity": "R",
+      "parent": "complex",
+      "region": "cyto",
+      "box": [
+        65,
+        170,
+        100,
+        70
+      ],
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 1"
+        }
+      ]
+    },
+    {
+      "id": "b",
+      "label": "B",
+      "kind": "protein",
+      "symbol": "protein",
+      "entity": "B",
+      "parent": "complex",
+      "region": "cyto",
+      "box": [
+        150,
+        205,
+        90,
+        65
+      ],
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 1"
+        }
+      ]
+    },
+    {
+      "id": "production",
+      "label": "Production",
+      "kind": "process",
+      "symbol": "process",
+      "region": "cyto",
+      "box": [
+        315,
+        185,
+        200,
+        60
+      ],
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 2"
+        }
+      ]
+    },
+    {
+      "id": "y",
+      "label": "Y",
+      "kind": "compound",
+      "symbol": "compound",
+      "region": "cyto",
+      "box": [
+        365,
+        120,
+        100,
+        45
+      ],
+      "fill": "#f4dbac",
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 3"
+        }
+      ]
+    },
+    {
+      "id": "tc",
+      "label": "T",
+      "kind": "protein",
+      "symbol": "protein",
+      "entity": "T",
+      "region": "cyto",
+      "box": [
+        355,
+        310,
+        105,
+        60
+      ],
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 2"
+        }
+      ]
+    },
+    {
+      "id": "tn",
+      "label": "T",
+      "kind": "protein",
+      "symbol": "protein",
+      "entity": "T",
+      "region": "nucleus",
+      "box": [
+        700,
+        310,
+        105,
+        60
+      ],
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 4"
+        }
+      ]
+    },
+    {
+      "id": "targets",
+      "label": "Target genes",
+      "kind": "gene",
+      "symbol": "dna",
+      "region": "nucleus",
+      "box": [
+        680,
+        400,
+        160,
+        70
+      ],
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 4"
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "enzyme",
+      "from": "complex",
+      "to": "production",
+      "type": "catalysis",
+      "from_port": "right",
+      "to_port": "left",
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 2"
+        }
+      ]
+    },
+    {
+      "id": "inhibit",
+      "from": "y",
+      "to": "production",
+      "type": "inhibition",
+      "from_port": "bottom",
+      "to_port": "top",
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 3"
+        }
+      ]
+    },
+    {
+      "id": "make",
+      "from": "production",
+      "to": "tc",
+      "type": "production",
+      "from_port": "bottom",
+      "to_port": "top",
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 2"
+        }
+      ]
+    },
+    {
+      "id": "move",
+      "from": "tc",
+      "to": "tn",
+      "type": "transport",
+      "from_port": "right",
+      "to_port": "left",
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 4"
+        }
+      ]
+    },
+    {
+      "id": "transcribe",
+      "from": "tn",
+      "to": "targets",
+      "type": "transcription",
+      "from_port": "bottom",
+      "to_port": "top",
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 4"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    {
+      "id": "legend",
+      "text": "Open circle: catalysis | T-bar: inhibition | Colors: molecular identity",
+      "x": 25,
+      "y": 550,
+      "font_size": 17,
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 5"
+        }
+      ],
+      "legend": true
+    },
+    {
+      "id": "scope",
+      "text": "Invented example only; no measured molecular geometry or numerical encoding.",
+      "x": 25,
+      "y": 583,
+      "font_size": 17,
+      "evidence": [
+        {
+          "source": "toy",
+          "locator": "cartoon-source.txt statement 5"
+        }
+      ],
+      "legend": true
+    }
+  ],
+  "caption": "Synthetic input demonstrating reusable composition, process roles and transport. Source: cartoon-source.txt, all statements. No real biological claim.",
+  "exceptions": [
+    "Synthetic software fixture, not a scientific case."
+  ]
+}

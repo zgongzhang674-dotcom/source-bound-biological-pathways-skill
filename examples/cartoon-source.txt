@@ -1,0 +1,7 @@
+Synthetic interface exercise, not a real biological mechanism or official case.
+1. In the cytoplasm, imaginary proteins R and B form a two-member enzyme complex.
+2. This complex catalyzes an imaginary production process that yields protein T.
+3. Imaginary compound Y inhibits that production process; no direct binding is asserted.
+4. T is transported from cytoplasm to nucleus and activates transcription of imaginary target genes.
+5. Colors and cartoon contours are explanatory; they are not numerical measurements or molecular coordinates.
+6. The demonstration edit changes the displayed label R to R protein without changing identity or geometry.

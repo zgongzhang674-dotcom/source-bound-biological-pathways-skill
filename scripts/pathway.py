@@ -2,6 +2,7 @@
 import argparse
 import copy
 import math
+import re
 from pathlib import Path
 import shutil
 import sys
@@ -13,7 +14,7 @@ from export_svg import render, parse_svg
 SVG = "http://www.w3.org/2000/svg"
 INK = "http://www.inkscape.org/namespaces/inkscape"
 NS = {"s": SVG}
-KINDS = {"protein", "gene", "rna", "complex", "family", "metabolite", "phenotype", "process", "cell", "unknown"}
+KINDS = {"protein", "gene", "rna", "complex", "family", "metabolite", "phenotype", "process", "cell", "compound", "unknown"}
 REL = {
     "activation": ("open", "Activation"), "inhibition": ("bar", "Inhibition"),
     "binding": (None, "Binding"), "association": (None, "Association (no causal direction)"),
@@ -101,19 +102,18 @@ def path_d(points):
 
 
 def wrapped(text,face,width):
+    """Preserve Latin words/identifiers; CJK may wrap between characters."""
     lines=[]
     for paragraph in str(text).split("\n"):
+        tokens=re.findall(r"[\u2e80-\u9fff\uac00-\ud7af]|[^\s\u2e80-\u9fff\uac00-\ud7af]+|[ \t]+",paragraph)
         line=""
-        for char in paragraph:
-            if line and face.getlength(line+char)>width:
-                # Prefer a space boundary but retain unbroken identifiers and CJK.
-                split=line.rfind(" ")
-                if split>len(line)/2:
-                    lines.append(line[:split]); line=line[split+1:]+char
-                else:
-                    lines.append(line); line=char
-            else: line+=char
-        lines.append(line)
+        for token in tokens:
+            if not token.isspace() and face.getlength(token)>width:
+                raise ValueError("Unbroken label token exceeds box: "+token+"; enlarge box or use a source-supported display alias")
+            if face.getlength(line+token)>width and line.strip():
+                lines.append(line.rstrip());line=token.lstrip()
+            else: line+=token
+        lines.append(line.rstrip())
     return lines
 
 
@@ -233,6 +233,13 @@ def build(spec_path,out,do_render=True):
     spec_path=Path(spec_path).resolve(); out=Path(out).resolve(); out.mkdir(parents=True,exist_ok=True)
     spec=read_json(spec_path); sources,comps,nodes,issues=validate(spec,spec_path.parent)
     W,H=spec.get("canvas",[1200,850]); fs=spec.get("font_size",22)
+    publication=spec.get("style")=="publication"
+    secondary=fs*.82 if publication else fs*.68
+    member_colors=spec.get("member_colors",{})
+    if publication:
+        font_pt=secondary*spec.get("width_mm",180)/W*72/25.4
+        if font_pt<spec.get("min_font_pt",7):
+            raise ValueError(f"Secondary text is only {font_pt:.2f} pt at export size; enlarge figure/font or split panels")
     normalized=copy.deepcopy(spec); manifest=[]
     for source in normalized["sources"]:
         src=sources[source["id"]]["resolved"]; dest=out/"sources"/(source["id"]+src.suffix)
@@ -243,13 +250,13 @@ def build(spec_path,out,do_render=True):
     dump(out/"spec.json",normalized)
     # Only visible characters decide glyph coverage; source paths/metadata must not change typography.
     strings="0123456789.+-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"+str(spec.get("title",""))+str(spec.get("caption",""))
-    strings+="".join(str(n.get(k,"")) for n in spec.get("nodes",[]) for k in ("label","state"))
+    strings+="".join(str(n.get(k,"")) for n in spec.get("nodes",[]) for k in ("label","state"))+"".join(str(m) for n in spec.get("nodes",[]) for m in n.get("members",[]))
     strings+="".join(str(c["label"]) for c in spec.get("compartments",[]))
     strings+="".join(str(e.get("label","")) for e in spec.get("edges",[]))
     strings+=str(spec.get("data_encoding",{}).get("label",""))+str(spec.get("data_encoding",{}).get("unit",""))
     font=font_for(strings,spec.get("font_family"))
     if font["missing_codepoints"]: raise ValueError("Missing font glyphs: "+str(font["missing_codepoints"]))
-    face=ImageFont.truetype(font["path"],int(fs)); small=ImageFont.truetype(font["path"],int(fs*.68))
+    face=ImageFont.truetype(font["path"],int(fs)); small=ImageFont.truetype(font["path"],math.ceil(secondary))
     if face.getlength(spec.get("title","Biological mechanism"))*1.22>W-60:
         raise ValueError("Title exceeds canvas; use a concise title and retain details in caption")
     root=ET.Element("{"+SVG+"}svg",nsmap={None:SVG,"inkscape":INK},width=f"{spec.get('width_mm',180)}mm",height=f"{spec.get('height_mm',127.5)}mm",viewBox=f"0 0 {W} {H}")
@@ -275,7 +282,7 @@ def build(spec_path,out,do_render=True):
                 for yy in (y+4,y+h-4): elem(g,"line",x1=x,y1=yy,x2=x+w,y2=yy,stroke="#b7c7d2",stroke_width=2)
             else:
                 for xx in (x+4,x+w-4): elem(g,"line",x1=xx,y1=y,x2=xx,y2=y+h,stroke="#b7c7d2",stroke_width=2)
-        draw_text(g,[c["label"]],x+12,y+24,fs*.74,id="compartment-label-"+c["id"])
+        draw_text(g,[c["label"]],x+12,y+24,(secondary if publication else fs*.74),id="compartment-label-"+c["id"])
         records.append({"id":c["id"],"kind":"compartment","svg_id":"compartment-"+c["id"],"box":c["box"],"evidence":c["evidence"]})
     encoding=spec.get("data_encoding"); data_by_key={}; domain=None
     if encoding:
@@ -290,7 +297,8 @@ def build(spec_path,out,do_render=True):
         if not encoding.get("label") or "unit" not in encoding: raise ValueError("Data encoding needs label and unit (empty for dimensionless)")
     node_records=[]
     for n in nodes.values():
-        x,y,w,h=n["box"]; fill="#ffffff"; mapped=None; data_line=None
+        x,y,w,h=n["box"]; fill=n.get("fill","#ffffff"); mapped=None; data_line=None
+        if "fill" in n and "data_key" in n: raise ValueError("Do not mix categorical fill with a numerical data encoding")
         if "data_key" in n:
             if not encoding: raise ValueError("data_key requires data_encoding")
             row=data_by_key.get(str(n["data_key"]))
@@ -309,18 +317,33 @@ def build(spec_path,out,do_render=True):
         shape=elem(g,"rect",id="shape-"+n["id"],x=x,y=y,width=w,height=h,rx=0 if n["kind"] in ("gene","rna","process") else 12,
                    fill=fill,stroke="#476477",stroke_width=2,stroke_dasharray="5 3" if n["kind"]=="family" else None)
         lines=wrapped(n["label"],face,w-18)
-        needed=18+len(lines)*fs*1.22+(fs*.78 if data_line else 0)+(18 if n.get("state") else 0)
+        members=n.get("members",[]) if publication and n["kind"]=="complex" else []
+        if members and (not isinstance(members,list) or not all(isinstance(m,str) and m for m in members)):
+            raise ValueError("Complex members must be source-supported display labels")
+        member_rows=math.ceil(len(members)/2)
+        needed=(12 if publication else 18)+len(lines)*fs*1.22+(secondary+8 if data_line else 0)+(secondary+8 if n.get("state") else 0)+member_rows*(secondary+12)
         if needed>h: raise ValueError(f"Label/state does not fit {n['id']}; increase box size or shorten display label with alias evidence")
         from matplotlib.colors import to_rgb
         rgb=to_rgb(fill); text_color="#ffffff" if sum(a*b for a,b in zip(rgb,[.2126,.7152,.0722]))<.5 else "#172b3a"
-        draw_text(g,[n["kind"].upper()],x+w/2,y+15,fs*.55,text_anchor="middle",fill=text_color,id="kind-"+n["id"])
-        ytext=y+20+fs
+        if not publication:
+            draw_text(g,[n["kind"].upper()],x+w/2,y+15,fs*.55,text_anchor="middle",fill=text_color,id="kind-"+n["id"])
+        ytext=y+(9 if publication else 20)+fs
         # Keep Latin gene symbols in the available italic face even in a multilingual figure.
         label_family="DejaVu Sans" if n["kind"] in ("gene","rna") and n["label"].isascii() else font["family"]
         draw_text(g,lines,x+w/2,ytext,fs,text_anchor="middle",fill=text_color,font_family=label_family,font_style="italic" if n["kind"] in ("gene","rna") else "normal",id="label-"+n["id"])
-        if n.get("state"): draw_text(g,[str(n["state"])],x+w/2,y+h-10,fs*.67,text_anchor="middle",fill=text_color,id="state-"+n["id"])
-        if data_line: draw_text(g,[data_line],x+w/2,y+h-10-(18 if n.get("state") else 0),fs*.68,text_anchor="middle",fill=text_color,id="value-"+n["id"])
-        node_records.append({"id":n["id"],"kind":n["kind"],"svg_id":"node-"+n["id"],"box":n["box"],"label_lines":lines,"compartment":n.get("compartment"),"entity":n.get("entity",n["id"]),"state":n.get("state"),"fill":fill,"data":mapped,"evidence":n["evidence"]})
+        if members:
+            cellw=(w-30)/2; top=ytext+(len(lines)-1)*fs*1.22+12
+            for j,member in enumerate(members):
+                mx=x+10+(j%2)*(cellw+10);my=top+(j//2)*(secondary+12)
+                if small.getlength(member)>cellw-12: raise ValueError("Complex member label exceeds chip: "+member)
+                chip=elem(g,"g",id="member-"+n["id"]+"-"+str(j),data_member=member)
+                elem(chip,"rect",x=mx,y=my,width=cellw,height=secondary+6,rx=10,fill=member_colors.get(member,"#e8eff3"),stroke="#708796",stroke_width=1)
+                draw_text(chip,[member],mx+cellw/2,my+secondary,secondary,text_anchor="middle",id="member-label-"+n["id"]+"-"+str(j))
+        if n.get("state") and small.getlength(str(n["state"]))>w-18:
+            raise ValueError("State label exceeds box: "+n["id"])
+        if n.get("state"): draw_text(g,[str(n["state"])],x+w/2,y+h-10,secondary if publication else fs*.67,text_anchor="middle",fill=text_color,id="state-"+n["id"])
+        if data_line: draw_text(g,[data_line],x+w/2,y+h-10-(18 if n.get("state") else 0),secondary,text_anchor="middle",fill=text_color,id="value-"+n["id"])
+        node_records.append({"id":n["id"],"kind":n["kind"],"svg_id":"node-"+n["id"],"box":n["box"],"label_lines":lines,"members":members,"compartment":n.get("compartment"),"entity":n.get("entity",n["id"]),"state":n.get("state"),"fill":fill,"data":mapped,"evidence":n["evidence"]})
     variants={}; edge_records=[]; label_boxes=[]
     for e in spec.get("edges",[]):
         points=route(e,nodes); marker=REL[e["type"]][0]; dashed=e.get("certainty")=="uncertain" or e.get("directness")=="indirect" or e["type"]=="unknown"
@@ -333,38 +356,38 @@ def build(spec_path,out,do_render=True):
         if "label_at" in e: tx,ty=[number(v,"label_at") for v in e["label_at"]]
         else:
             u,v=max(zip(points,points[1:]),key=lambda uv:math.dist(*uv)); tx,ty=(u[0]+v[0])/2,(u[1]+v[1])/2-11
-        width=small.getlength(text)+12; lb=[tx-width/2,ty-fs*.68,width,fs*.85]
+        width=small.getlength(text)+12; lb=[tx-width/2,ty-secondary,width,secondary*1.25]
         if not contains([10,65,W-20,H-75],lb): raise ValueError("Edge label clipped: "+e["id"])
         if any(overlaps(lb,n["box"],2) for n in nodes.values()): raise ValueError("Edge label overlaps node: "+e["id"]+"; set label_at")
         if any(overlaps(lb,other,2) for other in label_boxes): raise ValueError("Edge labels overlap; set label_at")
         label_boxes.append(lb)
         elem(labels,"rect",x=lb[0],y=lb[1],width=lb[2],height=lb[3],rx=3,fill="white",fill_opacity=.95,id="edge-label-background-"+e["id"])
-        draw_text(labels,[text],tx,ty,fs*.68,text_anchor="middle",id="edge-label-"+e["id"])
+        draw_text(labels,[text],tx,ty,secondary,text_anchor="middle",id="edge-label-"+e["id"])
         edge_records.append({"id":e["id"],"svg_id":"edge-"+e["id"],"from":e["from"],"to":e["to"],"type":e["type"],"marker":marker,"dashed":dashed,"points":points,"label":text,"evidence":e["evidence"],"directness":e.get("directness","unspecified"),"certainty":e.get("certainty","supported")})
     graph_bottom=max([r["box"][1]+r["box"][3] for r in records+node_records]+[p[1] for e in edge_records for p in e["points"]]+[b[1]+b[3] for b in label_boxes])
     ly=spec.get("legend_y",graph_bottom+38)
     if ly<graph_bottom+15: raise ValueError("Legend overlaps diagram; move legend_y or increase canvas height")
-    draw_text(legend,["RELATIONS"],30,ly,fs*.65,font_weight="bold")
+    draw_text(legend,["RELATIONS"],30,ly,(secondary if publication else fs*.65),font_weight="bold")
     cols=2; cellw=(W-60)/cols
     for i,((kind,prefix),(marker,dashed,label)) in enumerate(variants.items()):
         x=30+(i%cols)*cellw; y=ly+30+(i//cols)*29
         elem(legend,"path",id="legend-edge-"+str(i),d=f"M {x} {y} L {x+47} {y}",fill="none",stroke="#334b5d",stroke_width=2.5,stroke_dasharray="7 5" if dashed else None,marker_end="url(#marker-"+marker+")" if marker else None)
-        draw_text(legend,[label],x+61,y+5,fs*.65,id="legend-label-"+str(i))
+        draw_text(legend,[label],x+61,y+5,(secondary if publication else fs*.65),id="legend-label-"+str(i))
     last=ly+30+math.ceil(len(variants)/cols)*29
     if encoding:
-        draw_text(legend,[encoding["label"]+f" ({encoding['unit'] or 'dimensionless'})"],30,last,fs*.68)
+        draw_text(legend,[encoding["label"]+f" ({encoding['unit'] or 'dimensionless'})"],30,last,secondary)
         gy=last+10
         for i in range(60): elem(legend,"rect",x=30+i*5,y=gy,width=5.2,height=14,fill=color(domain[0]+(domain[1]-domain[0])*i/59,domain,encoding["colors"]),id="data-legend-"+str(i))
-        draw_text(legend,[f"{domain[0]:g}"],30,gy+34,fs*.65); draw_text(legend,[f"{domain[1]:g}"],330,gy+34,fs*.65,text_anchor="end")
-        if encoding.get("missing_policy")=="show_na": draw_text(legend,["Gray / NA = no supplied value"],370,gy+14,fs*.65)
+        draw_text(legend,[f"{domain[0]:g}"],30,gy+34,(secondary if publication else fs*.65)); draw_text(legend,[f"{domain[1]:g}"],330,gy+34,(secondary if publication else fs*.65),text_anchor="end")
+        if encoding.get("missing_policy")=="show_na": draw_text(legend,["Gray / NA = no supplied value"],370,gy+14,(secondary if publication else fs*.65))
         last=gy+52
     caption=spec.get("caption","Mechanism schematic; explicit labels define relation semantics. Not certified SBGN.")
-    caplines=wrapped(caption,small,W-60); draw_text(legend,caplines,30,last+8,fs*.65)
-    if last+8+len(caplines)*fs*.8>H-12: raise ValueError("Legend/caption exceeds canvas; increase height or simplify panels")
+    caplines=wrapped(caption,small,W-60); draw_text(legend,caplines,30,last+8,(secondary if publication else fs*.65))
+    if last+8+len(caplines)*(secondary*1.22 if publication else fs*.8)>H-12: raise ValueError("Legend/caption exceeds canvas; increase height or simplify panels")
     target=out/"figure.svg"; ET.ElementTree(root).write(str(target),encoding="utf-8",xml_declaration=True,pretty_print=True)
-    mapping={"case_id":spec.get("case_id"),"version":"1.0.0","notation":"typed mechanism schematic; not certified SBGN","spec_sha256":sha(out/"spec.json"),"sources":manifest,"compartments":records,"nodes":node_records,"edges":edge_records,"legend":[{"type":k[0],"prefix":k[1],"marker":v[0],"dashed":v[1],"label":v[2]} for k,v in variants.items()],"data_encoding":encoding,"font":font,"uncertainty":issues,"scientific_review":"pending_agent_source_review","human_confirmation":None}
+    mapping={"case_id":spec.get("case_id"),"version":"1.1.0-candidate","notation":"typed mechanism schematic; not certified SBGN","spec_sha256":sha(out/"spec.json"),"sources":manifest,"compartments":records,"nodes":node_records,"edges":edge_records,"legend":[{"type":k[0],"prefix":k[1],"marker":v[0],"dashed":v[1],"label":v[2]} for k,v in variants.items()],"data_encoding":encoding,"font":font,"uncertainty":issues,"scientific_review":"pending_agent_source_review","human_confirmation":None,"style":spec.get("style","typed"),"secondary_font_pt":secondary*spec.get("width_mm",180)/W*72/25.4}
     dump(out/"content-map.json",mapping)
-    dump(out/"change-record.json",{"operation":"new diagram from supplied evidence","source_sha256":{s["id"]:s["sha256"] for s in manifest},"spec_sha256":mapping["spec_sha256"],"svg_sha256":sha(target),"actor":"agent","human_confirmation":None})
+    dump(out/"change-record.json",{"operation":"new diagram from supplied evidence","source_sha256":{s["id"]:s["sha256"] for s in manifest},"spec_sha256":mapping["spec_sha256"],"svg_sha256":sha(target),"actor":"agent","human_confirmation":None,"style":spec.get("style","typed"),"secondary_font_pt":secondary*spec.get("width_mm",180)/W*72/25.4})
     if do_render: render(target,out,spec.get("dpi",300))
     return mapping
 

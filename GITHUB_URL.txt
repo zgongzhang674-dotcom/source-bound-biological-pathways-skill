@@ -1,2 +1,2 @@
-https://github.com/zgongzhang674-dotcom/source-bound-biological-pathways-skill
+https://github.com/zgongzhang674-dotcom/source-bound-biological-pathways-skill/tree/v1.2.0
 SKILL.md

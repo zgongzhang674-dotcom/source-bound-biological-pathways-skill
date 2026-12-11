@@ -48,6 +48,13 @@ def audit(folder):
             check(label.get("font-style")==("italic" if n["kind"] in ("gene","rna") else "normal"),"Gene/RNA versus protein typography: "+nid)
             check(not g.get("transform") and not shape.get("transform"),"No unrecorded entity transform: "+nid)
             check(shape.get("fill")==node["fill"],"Entity fill: "+nid)
+            if spec.get("style")=="publication" and n["kind"]=="complex":
+                members=n.get("members",[])
+                check(node.get("members")==members,"Complex member inventory: "+nid)
+                for j,member in enumerate(members):
+                    chip=elements.get("member-"+nid+"-"+str(j))
+                    text=elements.get("member-label-"+nid+"-"+str(j))
+                    check(chip is not None and chip.get("data-member")==member and text is not None and labeltext(text)==member,"Visible complex member: "+nid+"/"+str(j))
             data=node.get("data")
             if data:
                 row=table[data["record"]-1]["values"]

@@ -14,6 +14,16 @@ Required: `sources`, `nodes`. Include `edges` and `compartments` as needed. Use 
 - `data_encoding`: optional `{source,key,field,domain:[min,max],colors:[...],label,unit}`. Node `data_key` matches a unique actual table row. Color interpolation is piecewise linear in RGB; use an appropriate perceptual palette and fixed scientifically meaningful domain. `unit` may be empty for dimensionless values. Out-of-range values fail unless `allow_clamp:true` is explicitly supplied and explained in the caption. Missing keys fail unless `missing_policy:'show_na'`; missing numeric cells are not imputed. All values remain in the content map. Node size/edge width have no numerical meaning.
 - `legend_y`: optional top baseline; must sit below the whole graph with adequate space. The legend is generated from observed relation types and data encoding. Increase canvas and physical height together if it does not fit.
 
+## Local v1.1 candidate additions
+
+- `style:"publication"` removes redundant kind headers, uses larger secondary text, and draws explicit complex members as individually editable labeled chips. Default `typed` preserves the original style. Neither style is certified SBGN.
+- `min_font_pt`: publication-mode physical minimum, default 7 pt. This is a local review threshold, not a journal standard. Match the actual workorder. Do not enlarge a fixed requested width to evade the check; increase text size, shorten only source-supported aliases or split panels.
+- Node kind `compound` is available for supplied drugs/xenobiotics; it does not imply cellular metabolism.
+- A complex's `members` is a list of source-supported display labels. No molecular geometry, stoichiometry or additional proteins are inferred. `member_colors` optionally maps those exact labels to categorical colors; explain the color meaning in the caption. Do not use this mechanism for quantitative data.
+- Node `fill` can encode an explicitly explained category. It cannot coexist with that node's `data_key`; quantitative colors must still come from a real table and shared legend.
+- Latin words/identifiers are kept whole. An overlong token or state fails with a request to enlarge the box or use an evidence-supported alias; identifiers are never silently truncated. CJK remains breakable between characters.
+- `figure_quality.py` reopens saved SVG and reports actual text sizes and strict-interior crossings between unrelated polyline edges. It does not detect all overlaps, shared-endpoint crossings or biological mistakes. Review the actual output even when it passes.
+
 Commands:
 
 ```bash
