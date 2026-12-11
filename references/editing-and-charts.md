@@ -15,6 +15,8 @@ Read and render the real input first. Calculate its SHA256 and inspect actual ID
 
 This JSON is a template, not an actual edit or result. `attribute` operations use `attribute`, `old`, `new`; `style` operations use `property`, `old`, `new`. Use `old:null` for a genuinely absent attribute/property. The helper refuses stale hashes/values and duplicate IDs. It retains `original.svg`, exact patch, before/after exports and changed element paths. It does not verify arbitrary CSS filters, `<use>` appearance, biological meaning, or label fit. For CSS inheritance inspect the actual computed appearance; an attribute can be overridden by a style rule. Geometry changes require updated source maps and explicit data checks. Re-render the final result and retain the original source's old map separately.
 
+When actual labels have no IDs, run `svg_edit.py original.svg --inspect`. It reports the source hash and each existing leaf label's exact XPath, text and attributes without modifying the file. Use `"xpath":"THE_REPORTED_PATH"` instead of `id` in an operation (exactly one selector). If the path uses namespace prefixes, copy the inspection's `namespaces` mapping into the patch. The XPath must resolve to exactly one existing element. The same source-hash/old-value preconditions and untargeted-element checks apply; do not add IDs or rebuild artwork merely to edit one label.
+
 For native Office/draw.io/SBGN/GPML originals, use available native tooling and preserve original package/graph relationships. Render the actual final document. Raster reconstruction must be described as reconstruction, with approximations, not a fully editable original.
 
 ## Charts from actual supplied values

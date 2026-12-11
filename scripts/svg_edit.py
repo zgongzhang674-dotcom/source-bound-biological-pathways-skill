@@ -1,4 +1,4 @@
-"""Apply exact-ID edits with source/hash and old-value preconditions; retain original bytes."""
+"""Apply exact-ID or unique-XPath edits with hash/old-value preconditions; retain original bytes."""
 import argparse
 import copy
 from pathlib import Path
@@ -19,6 +19,17 @@ def signatures(tree):
     return out
 
 
+def inspect(source):
+    """List real editable leaf labels and stable XPath selectors, without changing the source."""
+    source=Path(source).resolve();tree=parse_svg(source)
+    labels=[]
+    for node in tree.getroot().iter():
+        if isinstance(node.tag,str) and etree.QName(node).localname in ('text','tspan') and not len(node):
+            labels.append({'id':node.get('id'),'xpath':tree.getpath(node),'text':node.text,'attributes':dict(node.attrib)})
+    return {'source_sha256':sha(source),'namespaces':{k:v for k,v in tree.getroot().nsmap.items() if k},'labels':labels,
+            'note':'For default-namespace selectors emitted as /*/*, no namespace map is needed. Choose one exact leaf; a hash and old value are still required.'}
+
+
 def edit(source,patch_path,out,dpi=300):
     source,patch_path,out=Path(source).resolve(),Path(patch_path).resolve(),Path(out).resolve()
     patch=read_json(patch_path)
@@ -34,7 +45,17 @@ def edit(source,patch_path,out,dpi=300):
     for op in patch["operations"]:
         if not op.get("reason") or not op.get("source_locator"):
             raise ValueError("Every edit needs reason and source_locator (workorder for style edits)")
-        node=nodes[op["id"]]
+        if bool(op.get('id'))==bool(op.get('xpath')):
+            raise ValueError('Choose exactly one selector: id or xpath')
+        if op.get('id'):
+            if op['id'] not in nodes: raise ValueError('Unknown SVG ID: '+op['id'])
+            node=nodes[op['id']]
+        else:
+            selected=tree.xpath(op['xpath'],namespaces=patch.get('namespaces',{}))
+            if not isinstance(selected,list) or len(selected)!=1 or not isinstance(selected[0],etree._Element):
+                raise ValueError('XPath must match exactly one existing SVG element')
+            node=selected[0]
+        selector=op.get('id') or op.get('xpath')
         mode=op["op"]
         if "old" not in op:
             raise ValueError("Every edit needs an explicit expected old value, including null")
@@ -43,7 +64,7 @@ def edit(source,patch_path,out,dpi=300):
                 raise ValueError("Text edits target a leaf text/tspan; preserve compound text structure")
             old=node.text
             if old!=op["old"]:
-                raise ValueError("Stale text precondition: "+op["id"])
+                raise ValueError("Stale text precondition: "+selector)
             node.text=str(op["new"])
         elif mode=="attribute":
             key=op["attribute"]
@@ -51,7 +72,7 @@ def edit(source,patch_path,out,dpi=300):
                 raise ValueError("Identity/external/active attributes are not scoped style edits")
             old=node.get(key)
             if old!=op["old"]:
-                raise ValueError("Stale attribute precondition: "+op["id"])
+                raise ValueError("Stale attribute precondition: "+selector)
             if op["new"] is None:
                 node.attrib.pop(key,None)
             else:
@@ -61,7 +82,7 @@ def edit(source,patch_path,out,dpi=300):
             key=op["property"]
             old=style.get(key)
             if old!=op["old"]:
-                raise ValueError("Stale style precondition: "+op["id"])
+                raise ValueError("Stale style precondition: "+selector)
             if op["new"] is None:
                 style.pop(key,None)
             else:
@@ -69,7 +90,7 @@ def edit(source,patch_path,out,dpi=300):
             node.set("style","; ".join(k+": "+v for k,v in style.items()))
         else:
             raise ValueError("Supported patch operations: text, attribute, style")
-        changes.append({"id":op["id"],"path":tree.getpath(node),"operation":op,"actor":"agent","human_confirmation":None})
+        changes.append({"id":node.get('id'),"path":tree.getpath(node),"operation":op,"actor":"agent","human_confirmation":None})
     after=signatures(tree)
     changed=[path for path in before if before[path]!=after.get(path)]
     allowed={change["path"] for change in changes}
@@ -97,10 +118,15 @@ def edit(source,patch_path,out,dpi=300):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source")
-    parser.add_argument("patch")
-    parser.add_argument("--out",required=True)
+    parser.add_argument("patch",nargs='?')
+    parser.add_argument("--out")
+    parser.add_argument("--inspect",action='store_true',help='Print source fingerprint and editable leaf text selectors; no mutation')
     parser.add_argument("--dpi",type=int,default=300)
     args=parser.parse_args()
+    if args.inspect:
+        import json
+        print(json.dumps(inspect(args.source),ensure_ascii=False,indent=2));return 0
+    if not args.patch or not args.out:parser.error('patch and --out are required unless --inspect is used')
     try:
         result=edit(args.source,args.patch,args.out,args.dpi)
         print(f"Edited {len(result['changes'])} targets; preserved source and rendered before/after")

@@ -24,6 +24,7 @@ def evidence(obj,sources):
         raise ValueError('Actual source and locator required: '+obj['id'])
 
 def port(obj,side):
+    if side in obj.get('ports',{}):return list(obj['ports'][side])
     if obj.get('symbol')=='chain':
         axis=0 if side in ('left','right') else 1
         target=(min if side in ('left','top') else max)(p[axis] for p in obj['points'])
@@ -51,7 +52,22 @@ def geometry(spec):
         if g.get('symbol') not in SYMBOLS:raise ValueError('Unknown biological symbol: '+g['id'])
         if not g.get('kind') or not g.get('label'):raise ValueError('Explicit biological kind and label required')
         if g.get('variant') and not g.get('state_evidence'):raise ValueError('Shape-state variation requires its own source evidence')
-        if g.get('region'):
+        for side,point in g.get('ports',{}).items():
+            if side not in ('left','right','top','bottom') or len(point)!=2 or not all(math.isfinite(float(v)) for v in point):
+                raise ValueError('Invalid explicit contour port: '+g['id'])
+            x,y,w,h=g['box']
+            if not (x<=point[0]<=x+w and y<=point[1]<=y+h):raise ValueError('Contour port outside glyph box: '+g['id'])
+        if g.get('topology') and (g['symbol']!='receptor' or g['topology'] not in ('single_pass','seven_pass') or not g.get('topology_evidence')):
+            raise ValueError('Receptor topology requires a supported type and its own evidence')
+        if g.get('transmembrane'):
+            membrane=objects.get(g.get('region'))
+            if g['symbol']!='receptor' or membrane is None or membrane.get('kind')!='membrane':
+                raise ValueError('Transmembrane receptor must identify a membrane region')
+            x,y,w,h=g['box'];mx,my,mw,mh=membrane['box']
+            if not (mx<=x and x+w<=mx+mw and y<my and y+h>my+mh):
+                raise ValueError('Transmembrane receptor must span both membrane faces')
+            if not g.get('topology'):raise ValueError('Spanning receptor requires explicit source-supported topology')
+        elif g.get('region'):
             region=objects.get(g['region'])
             if region is None or not contains(region['box'],g['box']):raise ValueError('Glyph outside its declared biological region')
             for excluded in region.get('excludes',[]):
@@ -76,6 +92,8 @@ def geometry(spec):
         if edge['type']=='catalysis' and b['kind']!='process':raise ValueError('Catalysis must target a process')
         if edge['type']=='production' and a['kind']!='process':raise ValueError('Production must start at a process')
         if edge['type']=='consumption' and b['kind']!='process':raise ValueError('Consumption must end at a process')
+        if edge['type'] in ('phosphorylation','dephosphorylation','ubiquitination') and b['kind'] in ('gene','rna'):
+            raise ValueError('Protein modification cannot target a gene/RNA identity')
         for key in ('from_port','to_port'):
             if edge.get(key) not in ('left','right','top','bottom'):raise ValueError('Explicit border ports required')
         controls=edge.get('controls')
@@ -121,6 +139,7 @@ def build(spec_path,out,do_render=True):
     for obj in list(objects.values())+spec.get('edges',[]):
         evidence(obj,sources)
         if obj.get('state_evidence'):evidence({'id':obj['id']+'-state','evidence':obj['state_evidence']},sources)
+        if obj.get('topology_evidence'):evidence({'id':obj['id']+'-topology','evidence':obj['topology_evidence']},sources)
     for note in spec.get('notes',[]):
         if not note.get('editorial'):evidence(note,sources)
     strings=''.join(str(o.get('label','')) for o in list(objects.values())+spec.get('edges',[]))
@@ -138,7 +157,9 @@ def build(spec_path,out,do_render=True):
         if name=='circle':elem(marker,'circle',cx=5,cy=0,r=4,fill='white',stroke='#344b59',stroke_width=1.7)
         else:elem(marker,'path',d=MARKERS[name],fill='#344b59' if name=='filled' else ('none' if name=='bar' else 'white'),stroke='#344b59',stroke_width=1.7)
     bg=layer(root,'background');elem(bg,'rect',x=0,y=0,width=W,height=H,fill='white')
-    regions=layer(root,'compartments');relations=layer(root,'relations');glyphs=layer(root,'entities');labels=layer(root,'labels');legend=layer(root,'legend')
+    regions=layer(root,'compartments')
+    group_backgrounds=layer(root,'complex-boundaries') if any(g.get('outline') and g['symbol']=='complex' for g in spec['glyphs']) else None
+    relations=layer(root,'relations');glyphs=layer(root,'entities');labels=layer(root,'labels');legend=layer(root,'legend')
     text_records=[];shape_records=[];groups={};edge_records=[];node_records=[]
     def text(group,tid,label,x,y,size=20,align='middle',maxwidth=None,weight='normal',italic=False,color='#253643'):
         size=number(size,'font size')
@@ -156,6 +177,10 @@ def build(spec_path,out,do_render=True):
     for r in spec.get('regions',[]):
         x,y,w,h=r['box'];g=elem(regions,'g',id='region-'+r['id'],data_kind=r.get('kind','compartment'))
         if r.get('shape','rounded')=='ellipse':elem(g,'ellipse',cx=x+w/2,cy=y+h/2,rx=w/2,ry=h/2,fill=r.get('fill','#f2f6f7'),stroke=r.get('stroke','#a0b1bb'),stroke_width=1.3)
+        elif r.get('shape')=='bilayer':
+            if r.get('kind')!='membrane':raise ValueError('Bilayer region must be a membrane')
+            elem(g,'rect',x=x,y=y,width=w,height=h,fill=r.get('fill','#e9eef1'),stroke='none')
+            for yy in (y,y+h):elem(g,'line',x1=x,y1=yy,x2=x+w,y2=yy,stroke=r.get('stroke','#94a3ac'),stroke_width=1.6)
         elif r.get('shape')!='none':elem(g,'rect',x=x,y=y,width=w,height=h,rx=r.get('radius',28),fill=r.get('fill','#f2f6f7'),stroke=r.get('stroke','#a0b1bb'),stroke_width=1.3)
         if r.get('show_label',True):text(g,'region-label-'+r['id'],r['label'],x+14,y+27,r.get('font_size',19),'start')
     palette=spec.get('entity_colors',{})
@@ -163,10 +188,13 @@ def build(spec_path,out,do_render=True):
         x,y,w,h=n['box'];symbol=n['symbol'];fill=palette.get(n.get('entity'),n.get('fill','#e3edf3'))
         parent=groups.get(n.get('parent'),glyphs)
         if n.get('parent') in {g['id'] for g in spec['glyphs']} and n['parent'] not in groups:raise ValueError('Put parent complexes before children')
-        g=elem(parent,'g',id='glyph-'+n['id'],data_kind=n['kind'],data_entity=n.get('entity',n['id']),data_region=n.get('region','unspecified'),data_box=','.join(str(v) for v in n['box']),data_symbol=symbol)
+        g=elem(parent,'g',id='glyph-'+n['id'],data_kind=n['kind'],data_entity=n.get('entity',n['id']),data_region=n.get('region','unspecified'),data_box=','.join(str(v) for v in n['box']),data_symbol=symbol,data_topology=n.get('topology'))
         groups[n['id']]=g;elem(g,'title',n['label']+' | '+'; '.join(r['source']+': '+r['locator'] for r in n['evidence']))
         stroke=n.get('stroke','#537386');shapeid='shape-'+n['id']
         if symbol=='protein':elem(g,'ellipse',id=shapeid,cx=x+w/2,cy=y+h/2,rx=w/2,ry=h/2,fill=fill,stroke=stroke,stroke_width=1.5)
+        elif symbol=='complex' and n.get('outline'):
+            # A group boundary must sit behind relations to its members, otherwise it hides their arrows.
+            elem(group_backgrounds,'rect',id=shapeid,data_complex=n['id'],x=x,y=y,width=w,height=h,rx=n.get('radius',20),fill=n.get('fill','#f0f4f7'),stroke=stroke,stroke_width=1.3)
         elif symbol=='adaptor':
             # An abstract, reusable adaptor silhouette; no atomic structure is implied.
             if n.get('variant')=='open':
@@ -198,7 +226,26 @@ def build(spec_path,out,do_render=True):
             elem(g,'rect',id=shapeid,x=x,y=y,width=w,height=h,fill=fill,stroke='none')
             for yy in (y+3,y+h-3):elem(g,'line',x1=x,y1=yy,x2=x+w,y2=yy,stroke=stroke,stroke_width=2)
         elif symbol=='receptor':
-            elem(g,'path',id=shapeid,d=f'M {x+w*.2} {y+h*.12} L {x+w*.5} {y+h*.4} L {x+w*.8} {y+h*.12} M {x+w*.5} {y+h*.4} L {x+w*.5} {y+h*.88}',fill='none',stroke=stroke,stroke_width=max(5,w*.1),stroke_linecap='round',stroke_linejoin='round')
+            if n.get('topology'):
+                if not n.get('transmembrane'):raise ValueError('Topology drawing requires a declared transmembrane region')
+                mx,my,mw,mh=objects[n['region']]['box'];cx=x+w/2
+                top=my-8;bottom=my+mh+8
+                if not (y+12<top and bottom<y+h-8):raise ValueError('Receptor box needs space for extracellular domain and cytoplasmic tail')
+                if n['topology']=='single_pass':
+                    elem(g,'path',id=shapeid,d=f'M {cx} {y+10} L {cx} {y+h}',fill='none',stroke=stroke,stroke_width=5,stroke_linecap='round')
+                    elem(g,'ellipse',id=shapeid+'-domain',cx=cx,cy=(y+top)/2,rx=w*.24,ry=(top-y)/2,fill=fill,stroke=stroke,stroke_width=1.5)
+                else:
+                    xs=[x+w*(.22+i*.095) for i in range(7)]
+                    d=f'M {xs[0]} {y+14} L {xs[0]} {bottom}'
+                    for i in range(1,7):
+                        previous=bottom if i%2 else top;target=top if i%2 else bottom
+                        loop=previous+(7 if i%2 else -7)
+                        d+=f' C {xs[i-1]} {loop} {xs[i]} {loop} {xs[i]} {previous} L {xs[i]} {target}'
+                    d+=f' L {xs[-1]} {y+h}'
+                    elem(g,'path',id=shapeid,d=d,fill='none',stroke=stroke,stroke_width=3.5,stroke_linecap='round',stroke_linejoin='round')
+                    elem(g,'ellipse',id=shapeid+'-domain',cx=xs[0],cy=y+14,rx=w*.19,ry=13,fill=fill,stroke=stroke,stroke_width=1.5)
+            else:
+                elem(g,'path',id=shapeid,d=f'M {x+w*.2} {y+h*.12} L {x+w*.5} {y+h*.4} L {x+w*.8} {y+h*.12} M {x+w*.5} {y+h*.4} L {x+w*.5} {y+h*.88}',fill='none',stroke=stroke,stroke_width=max(5,w*.1),stroke_linecap='round',stroke_linejoin='round')
         if n.get('mirror_x'):
             for shape in g:
                 if (shape.get('id') or '').startswith(shapeid):shape.set('transform',f'translate({2*x+w} 0) scale(-1 1)')
@@ -212,7 +259,7 @@ def build(spec_path,out,do_render=True):
                 ax,ay=state['leader_from'];elem(g,'line',id=sid+'-leader',x1=ax,y1=ay,x2=sx,y2=sy-10,stroke=stroke,stroke_width=1.2)
             if state.get('shape','circle')=='circle':elem(g,'circle',id=sid,cx=sx,cy=sy,r=radius,fill=state.get('fill','#f6d487'),stroke=stroke,stroke_width=1)
             text(g,sid+'-label',state['label'],sx,sy+6,state.get('font_size',17))
-        node_records.append({'id':n['id'],'label':n['label'],'kind':n['kind'],'symbol':symbol,'entity':n.get('entity',n['id']),'parent':n.get('parent'),'region':n.get('region'),'members':n.get('members',[]),'box':n['box'],'evidence':n['evidence']})
+        node_records.append({'id':n['id'],'label':n['label'],'kind':n['kind'],'symbol':symbol,'entity':n.get('entity',n['id']),'parent':n.get('parent'),'region':n.get('region'),'members':n.get('members',[]),'box':n['box'],'evidence':n['evidence'],'topology':n.get('topology'),'topology_evidence':n.get('topology_evidence',[]),'transmembrane':n.get('transmembrane',False)})
     for e in spec.get('edges',[]):
         d,points=edge_path(e,objects);marker=RELATIONS[e['type']][0]
         dashed=e.get('certainty')=='uncertain' or e.get('directness')=='indirect' or e['type']=='unknown'
@@ -230,7 +277,7 @@ def build(spec_path,out,do_render=True):
         shape_records.append({'id':g.get('id'),'sha256':__import__('hashlib').sha256(ET.tostring(g,method='c14n')).hexdigest()})
     dump(out/'spec.json',normalized)
     svg=out/'figure.svg';ET.ElementTree(root).write(str(svg),encoding='utf-8',xml_declaration=True,pretty_print=False)
-    mapping={'version':'1.2.0','case_id':spec.get('case_id'),'mode':'biological-cartoon','sources':manifest,'spec_sha256':sha(out/'spec.json'),
+    mapping={'version':'1.3.0','case_id':spec.get('case_id'),'mode':'biological-cartoon','sources':manifest,'spec_sha256':sha(out/'spec.json'),
              'glyphs':node_records,'edges':edge_records,'texts':text_records,'saved_elements':shape_records,'entity_colors':palette,'font':font,
              'scientific_review':'pending source and rendered-artifact review','geometry_note':'Schematic composition and source-supported state distinctions; not molecular coordinates or stoichiometry.',
              'exceptions':spec.get('exceptions',[]),'human_confirmation':None}

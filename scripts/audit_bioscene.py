@@ -38,6 +38,11 @@ def audit(folder):
         check(e.get('data-kind')==g['kind'] and e.get('data-entity')==g.get('entity',nid),'Identity/kind: '+nid)
         check(e.get('data-box')==','.join(str(float(v)) for v in g['box']),'Recorded glyph box: '+nid)
         check(e.get('data-region')==g.get('region','unspecified'),'Compartment: '+nid)
+        if g.get('topology'):
+            check(e.get('data-topology')==g['topology'],'Declared receptor topology: '+nid)
+            regions={r['id']:r for r in spec.get('regions',[])};mem=regions.get(g.get('region'),{})
+            x,y,w,h=g['box'];mx,my,mw,mh=mem.get('box',[0,0,0,0])
+            check(g.get('transmembrane') and mem.get('kind')=='membrane' and mx<=x and x+w<=mx+mw and y<my and y+h>my+mh,'Receptor spans declared membrane: '+nid)
         if g['symbol']=='complex':
             actual=[c.get('id','')[6:] for c in e if c.tag=='{'+NS['s']+'}g' and (c.get('id') or '').startswith('glyph-')]
             check(set(actual)==set(g['members']),'Actual editable complex children: '+nid)

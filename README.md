@@ -1,6 +1,6 @@
-# Source-bound Biological Pathways v1.2.0
+# Source-bound Biological Pathways v1.3.0
 
-This version adds editable molecular cartoons, explicit complex members and binding motifs, schematic state changes, cellular regions and curved relations. It also retains typed networks, numerical mappings, source-preserving edits and data charts. Actual biological-paper figures guide the review; no official benchmark score or measured Agent gain is asserted.
+This version focuses on completing the full workorder, nested output-contract validation and exact editing of original SVG labels without IDs. Optional cartoons add source-supported single-pass/seven-pass receptors anchored to membranes, explicit contour ports and visible complex boundaries. Typed networks, data mappings, actual exports and original-source preservation remain available. Local paper figures guide development; no official score improvement or measured Agent gain is asserted.
 
 A native Agent Skill for evidence-grounded biological diagrams and careful edits. The Agent reads actual scientific sources; deterministic Python helpers produce editable SVG and actual PDF/PNG. No external model API, network service, author-specific absolute paths, or hidden-case answers are required.
 
@@ -30,4 +30,4 @@ Scripts return exit 2 with a specific error for missing sources, ambiguous data 
 
 Limitations: the system does not infer truth from citation strings, resolve every alias, optimize dense graphs, certify SBGN, convert every native diagram format, or certify CMYK/ICC publication compliance. Its intentional coordinates are chosen by the Agent from evidence. Chart helpers plot provided values; their source map does not replace independent data checks. Font embedding and successful export do not establish visual or scientific quality. Actual-image inspection is mandatory.
 
-Maintenance: network interface 1.x and cartoon interface 1.2; changes should retain example replay, source fingerprints, endpoint/legend consistency, exact-edit preservation, negative tests and target-format inspection. The synthetic examples contain no published-paper answer or hidden test material. Method references and reuse boundaries are in [method-sources](references/method-sources.md).
+Maintenance: network interface 1.x and cartoon interface 1.3; changes should retain example replay, source fingerprints, endpoint/legend consistency, exact-edit preservation, negative tests and target-format inspection. The synthetic examples contain no published-paper answer or hidden test material. Method references and reuse boundaries are in [method-sources](references/method-sources.md).
